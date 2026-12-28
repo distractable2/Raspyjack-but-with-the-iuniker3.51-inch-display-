@@ -16,7 +16,7 @@ For non-square displays (e.g. 480x320) with a 50px button bar at the bottom:
                                           leaving the button bar untouched
 """
 import os, sys, json
-from PIL import ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 # ---------------------------------------------------------------------------
 # Read display dimensions from gui_conf.json
@@ -207,5 +207,99 @@ class ScaledDraw:
         return self._draw.textlength(text, font=font, **kw)
 
     # -- Passthrough for anything else --------------------------------------
+    def __getattr__(self, name):
+        return getattr(self._draw, name)
+
+
+# ---------------------------------------------------------------------------
+# Uniform (letterbox) scaling -- for square 128-base games that must keep aspect
+# ---------------------------------------------------------------------------
+_SQ = min(_LCD_W, _LCD_H)            # native square size (e.g. 320 on 480x320)
+_USCALE = _SQ / 128.0               # uniform 128 -> square scale (e.g. 2.5)
+
+
+def _SU(v):
+    return int(round(v * _USCALE))
+
+
+def square_canvas(bg="black"):
+    """A square native-resolution canvas (e.g. 320x320) for a 128-base game."""
+    return Image.new("RGB", (_SQ, _SQ), bg)
+
+
+def letterbox(square_img, bg="black"):
+    """Center a square native image on the full LCD frame with side borders."""
+    frame = Image.new("RGB", (_LCD_W, _LCD_H), bg)
+    frame.paste(square_img, ((_LCD_W - square_img.width) // 2,
+                             (_LCD_H - square_img.height) // 2))
+    return frame
+
+
+def letterbox_fit(small_img, bg="black"):
+    """Scale a small square game canvas (128x128) up to the square size with
+    crisp NEAREST pixels, then center it on the full LCD frame. For sprite/pixel
+    games that keep their native 128-base rendering."""
+    if small_img.size != (_SQ, _SQ):
+        small_img = small_img.resize((_SQ, _SQ), Image.NEAREST)
+    return letterbox(small_img, bg)
+
+
+class UniformDraw:
+    """Like ScaledDraw but scales 128-base coords UNIFORMLY onto a square canvas."""
+
+    def __init__(self, image):
+        self._draw = ImageDraw.Draw(image)
+
+    def _pt(self, xy):
+        return (_SU(xy[0]), _SU(xy[1]))
+
+    def _co(self, c):
+        if not c:
+            return c
+        if isinstance(c[0], (list, tuple)):
+            return [self._pt(p) for p in c]
+        if len(c) == 4:
+            return [_SU(c[0]), _SU(c[1]), _SU(c[2]), _SU(c[3])]
+        if len(c) == 2:
+            return (_SU(c[0]), _SU(c[1]))
+        return c
+
+    def _w(self, width):
+        return max(1, _SU(width)) if width and width > 1 else width
+
+    def text(self, xy, text, fill=None, font=None, anchor=None, **k):
+        self._draw.text(self._pt(xy), text, fill=fill, font=font, anchor=anchor, **k)
+
+    def rectangle(self, xy, fill=None, outline=None, width=1, **k):
+        self._draw.rectangle(self._co(xy), fill=fill, outline=outline, width=self._w(width), **k)
+
+    def line(self, xy, fill=None, width=1, **k):
+        self._draw.line(self._co(xy), fill=fill, width=self._w(width), **k)
+
+    def ellipse(self, xy, fill=None, outline=None, width=1, **k):
+        self._draw.ellipse(self._co(xy), fill=fill, outline=outline, width=self._w(width), **k)
+
+    def polygon(self, xy, fill=None, outline=None, **k):
+        self._draw.polygon(self._co(xy), fill=fill, outline=outline, **k)
+
+    def arc(self, xy, start, end, fill=None, width=1, **k):
+        self._draw.arc(self._co(xy), start, end, fill=fill, width=self._w(width), **k)
+
+    def pieslice(self, xy, start, end, fill=None, outline=None, width=1, **k):
+        self._draw.pieslice(self._co(xy), start, end, fill=fill, outline=outline, width=self._w(width), **k)
+
+    def textbbox(self, xy, text, font=None, **k):
+        # base-unit bbox so games' own (_GAME_W - w)//2 centering stays correct
+        l, t, r, b = self._draw.textbbox((0, 0), text, font=font, **k)
+        return (xy[0] + l / _USCALE, xy[1] + t / _USCALE,
+                xy[0] + r / _USCALE, xy[1] + b / _USCALE)
+
+    def textsize(self, text, font=None, **k):
+        l, t, r, b = self._draw.textbbox((0, 0), text, font=font, **k)
+        return ((r - l) / _USCALE, (b - t) / _USCALE)
+
+    def textlength(self, text, font=None, **k):
+        return self._draw.textlength(text, font=font, **k) / _USCALE
+
     def __getattr__(self, name):
         return getattr(self._draw, name)

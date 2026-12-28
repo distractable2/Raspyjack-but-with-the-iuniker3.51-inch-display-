@@ -41,6 +41,11 @@ _last_frame_save = 0.0
 LCD_WIDTH  = 480
 LCD_HEIGHT = 320
 
+# Legacy uniform scale factor expected by payloads that size fonts as
+# int(N * LCD_1in44.LCD_SCALE).  128 px is the original 1.44" reference
+# screen; matches payloads/_display_helper.LCD_SCALE's safe minimum.
+LCD_SCALE = min(LCD_WIDTH, LCD_HEIGHT) / 128.0
+
 # Scan direction constant kept for backward compatibility (unused by fb)
 SCAN_DIR_DFT = 1
 

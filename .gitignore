@@ -33,3 +33,7 @@ __pycache__/
 # Ignore node_modules if any 
 # =========================
 node_modules/
+
+# Session edit backups
+*.bak
+*.bak-*
