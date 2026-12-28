@@ -1,3 +1,9 @@
+
+> **Running on a 480x320 DPI display?** This fork adds support for a 480x320
+> RGB565 DPI panel (iUniker MZP351HV00BR) on a Pi Zero 2 W. See
+> [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md) for wiring, boot
+> overlay, and setup.
+
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Raspberry%20Pi-red?style=flat-square&logo=raspberry-pi">
   <img src="https://img.shields.io/badge/code-python3-yellow?style=flat-square&logo=python">
