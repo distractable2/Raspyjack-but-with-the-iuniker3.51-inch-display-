@@ -29,7 +29,7 @@ from payloads._input_helper import get_button
 
 # --------------------------- Configuration ---------------------------------
 
-WIDTH, HEIGHT = LCD.width, LCD.height
+WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 HISTORY_LEN = 64              # number of points to show in the sparkline
 PROBE_TIMEOUT_S = 1.0         # TCP connect timeout per probe
 JITTER_WINDOW = 10            # last N samples to compute jitter

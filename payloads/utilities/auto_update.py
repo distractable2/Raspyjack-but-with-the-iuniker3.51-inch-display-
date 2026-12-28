@@ -45,7 +45,7 @@ GIT_BRANCH      = "main"
 INSTALL_SCRIPT  = "/root/Raspyjack/install_raspyjack.sh"
 
 PINS = {"KEY1": 21, "KEY3": 16}
-WIDTH, HEIGHT = LCD.width, LCD.height
+WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", int(10 * LCD_1in44.LCD_SCALE))
 
 # ---------------------------------------------------------------------------

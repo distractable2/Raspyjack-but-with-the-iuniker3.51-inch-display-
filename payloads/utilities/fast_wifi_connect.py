@@ -17,7 +17,7 @@ sys.path.append(os.path.abspath(os.path.join(__file__, "..", "..", "..")))
 
 LCD_OK = False
 LCD = None
-WIDTH, HEIGHT = LCD.width, LCD.height
+WIDTH, HEIGHT = 480, 320   # sane defaults; _init_lcd() creates the real panel
 font = None
 
 

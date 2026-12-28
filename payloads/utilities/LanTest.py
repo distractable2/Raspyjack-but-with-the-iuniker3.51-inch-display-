@@ -106,7 +106,7 @@ def parse_bps(res: dict) -> float | None:
 
 # --------------------------- LCD + Buttons ----------------------------------
 
-WIDTH, HEIGHT = LCD.width, LCD.height
+WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 PINS = {"UP": 6, "DOWN": 19, "LEFT": 5, "RIGHT": 26, "OK": 13, "KEY1": 21, "KEY2": 20, "KEY3": 16}
 
 GPIO.setmode(GPIO.BCM)
