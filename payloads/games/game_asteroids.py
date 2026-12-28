@@ -21,6 +21,7 @@ import RPi.GPIO as GPIO
 import LCD_1in44, LCD_Config
 from PIL import Image, ImageDraw, ImageFont
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 # ---------------------------------------------------------------------------
 # GPIO setup
@@ -40,7 +41,7 @@ LCD = LCD_1in44.LCD()
 LCD.LCD_Init(LCD_1in44.SCAN_DIR_DFT)
 WIDTH, HEIGHT = LCD.width, LCD.height
 _GAME_W, _GAME_H = 128, 128
-font = ImageFont.load_default()
+font = scaled_font(8)
 
 # ---------------------------------------------------------------------------
 # Colours (green/black theme)
@@ -146,8 +147,8 @@ def asteroid_polygon(ast):
 # ---------------------------------------------------------------------------
 def draw_frame(ship, asteroids, bullets, score, lives, level, invuln_timer):
     """Render one frame and push to LCD."""
-    img = Image.new("RGB", (_GAME_W, _GAME_H), COL_BG)
-    d = ImageDraw.Draw(img)
+    img = square_canvas(COL_BG)
+    d = UniformDraw(img)
 
     # Asteroids
     for ast in asteroids:
@@ -179,14 +180,14 @@ def draw_frame(ship, asteroids, bullets, score, lives, level, invuln_timer):
         d.polygon(tri, outline=COL_DIM)
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     LCD.LCD_ShowImage(img, 0, 0)
 
 
 def draw_message(line1, line2=""):
     """Show a centered message screen."""
-    img = Image.new("RGB", (_GAME_W, _GAME_H), COL_BG)
-    d = ImageDraw.Draw(img)
+    img = square_canvas(COL_BG)
+    d = UniformDraw(img)
     bbox1 = d.textbbox((0, 0), line1, font=font)
     w1 = bbox1[2] - bbox1[0]
     d.text(((_GAME_W - w1) // 2, _GAME_H // 2 - 14), line1, font=font, fill=COL_TEXT)
@@ -195,7 +196,7 @@ def draw_message(line1, line2=""):
         w2 = bbox2[2] - bbox2[0]
         d.text(((_GAME_W - w2) // 2, _GAME_H // 2 + 2), line2, font=font, fill=COL_DIM)
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     LCD.LCD_ShowImage(img, 0, 0)
 
 

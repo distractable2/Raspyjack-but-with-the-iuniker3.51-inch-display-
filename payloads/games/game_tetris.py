@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFont  # type: ignore
 
 # Shared input helper (WebUI virtual + GPIO)
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 _GAME_W, _GAME_H = 128, 128
@@ -114,9 +115,9 @@ def clear_lines(board):
 
 
 def draw(lcd, board, shape, sx, sy, color, score):
-    img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-    d = ImageDraw.Draw(img)
-    font = ImageFont.load_default()
+    img = square_canvas("black")
+    d = UniformDraw(img)
+    font = scaled_font(8)
 
     d.rectangle((0, 0, 127, 12), fill="#1a1a1a")
     d.text((4, 1), "TETRIS", font=font, fill="white")
@@ -142,7 +143,7 @@ def draw(lcd, board, shape, sx, sy, color, score):
                     d.rectangle((x0, y0, x0 + CELL - 1, y0 + CELL - 1), fill=color)
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     lcd.LCD_ShowImage(img, 0, 0)
 
 
@@ -212,14 +213,14 @@ def main():
                     sx, sy = 3, -2
                     if not can_place(board, shape, sx, sy):
                         # Game over
-                        img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-                        d = ImageDraw.Draw(img)
-                        font = ImageFont.load_default()
+                        img = square_canvas("black")
+                        d = UniformDraw(img)
+                        font = scaled_font(8)
                         d.text((20, 45), "GAME OVER", font=font, fill="white")
                         d.text((12, 62), "KEY1=Restart", font=font, fill="white")
                         d.text((20, 78), "KEY3=Exit", font=font, fill="white")
                         if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-                            img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+                            img = letterbox(img)
                         lcd.LCD_ShowImage(img, 0, 0)
                         while True:
                             btn = get_button({"KEY1": KEY1, "KEY3": KEY3}, GPIO)

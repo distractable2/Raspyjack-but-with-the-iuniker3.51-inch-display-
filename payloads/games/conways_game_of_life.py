@@ -22,10 +22,11 @@ import LCD_1in44, LCD_Config  # type: ignore
 from PIL import Image, ImageDraw, ImageFont  # type: ignore
 
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 _GAME_W, _GAME_H = 128, 128
-FONT = ImageFont.load_default()
+FONT = scaled_font(8)
 
 PINS = {
     "UP": 6,
@@ -92,8 +93,8 @@ def step(grid):
 
 
 def draw(lcd, grid, running, gen, alive, cx, cy):
-    img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-    d = ImageDraw.Draw(img)
+    img = square_canvas("black")
+    d = UniformDraw(img)
 
     # Header
     d.rectangle((0, 0, 127, 12), fill="#121212")
@@ -124,7 +125,7 @@ def draw(lcd, grid, running, gen, alive, cx, cy):
     d.text((92, 118), "K3 x", font=FONT, fill="#94a3b8")
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     lcd.LCD_ShowImage(img, 0, 0)
 
 

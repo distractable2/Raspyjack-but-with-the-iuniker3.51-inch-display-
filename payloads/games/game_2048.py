@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont  # type: ignore
 
 # Shared input helper (WebUI virtual + GPIO)
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 WIDTH, HEIGHT = LCD_1in44.LCD_WIDTH, LCD_1in44.LCD_HEIGHT
 _GAME_W, _GAME_H = 128, 128
@@ -62,9 +63,9 @@ def _tile_color(val):
 
 
 def draw_board(lcd, board, score):
-    img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-    d = ImageDraw.Draw(img)
-    font = ImageFont.load_default()
+    img = square_canvas("black")
+    d = UniformDraw(img)
+    font = scaled_font(8)
 
     d.rectangle((0, 0, 127, 12), fill="#1a1a1a")
     d.text((4, 1), "2048", font=font, fill="white")
@@ -95,7 +96,7 @@ def draw_board(lcd, board, score):
                 d.text((x0 + (cell - w) // 2, y0 + (cell - h) // 2), txt, font=font, fill=text_color)
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     lcd.LCD_ShowImage(img, 0, 0)
 
 
@@ -246,14 +247,14 @@ def main():
                 draw_board(lcd, board, score)
                 time.sleep(0.5)
                 # Show game over
-                img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-                d = ImageDraw.Draw(img)
-                font = ImageFont.load_default()
+                img = square_canvas("black")
+                d = UniformDraw(img)
+                font = scaled_font(8)
                 d.text((20, 50), "GAME OVER", font=font, fill="white")
                 d.text((10, 70), "KEY1=New", font=font, fill="white")
                 d.text((10, 82), "KEY3=Exit", font=font, fill="white")
                 if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-                    img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+                    img = letterbox(img)
                 lcd.LCD_ShowImage(img, 0, 0)
                 while True:
                     btn = get_button({"KEY1": KEY1, "KEY3": KEY3}, GPIO)

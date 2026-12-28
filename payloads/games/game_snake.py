@@ -36,6 +36,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Shared input helper (WebUI virtual + GPIO)
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 # ---------------------------------------------------------------------------
 # 1) GPIO pin mapping (BCM numbering) – same as in *Show Buttons*
@@ -67,7 +68,7 @@ COL_SNAKE = (0, 255, 0)        # bright green
 COL_FOOD  = (255, 0, 0)        # red
 COL_TEXT  = (255, 255, 255)    # white
 
-font = ImageFont.load_default()
+font = scaled_font(8)
 
 # ---------------------------------------------------------------------------
 # 3) Helper functions – drawing & text utilities
@@ -85,8 +86,8 @@ def grid_to_px(x: int, y: int) -> Tuple[int, int, int, int]:
 def draw_board(snake: List[Tuple[int, int]], food: Tuple[int, int], score: int,
                message: Optional[str] = None) -> None:
     """Render the whole scene and push it to the LCD."""
-    img = Image.new("RGB", (_GAME_W, _GAME_H), COL_BG)
-    d = ImageDraw.Draw(img)
+    img = square_canvas(COL_BG)
+    d = UniformDraw(img)
 
     # Snake
     for seg_x, seg_y in snake:
@@ -105,7 +106,7 @@ def draw_board(snake: List[Tuple[int, int]], food: Tuple[int, int], score: int,
                font=font, fill=COL_TEXT)
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     LCD.LCD_ShowImage(img, 0, 0)
 
 # ---------------------------------------------------------------------------

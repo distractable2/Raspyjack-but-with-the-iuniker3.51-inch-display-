@@ -23,6 +23,7 @@ import LCD_1in44
 import LCD_Config
 from PIL import Image, ImageDraw, ImageFont
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 PINS = {
     "UP": 6, "DOWN": 19, "LEFT": 5, "RIGHT": 26,
@@ -36,7 +37,7 @@ LCD = LCD_1in44.LCD()
 LCD.LCD_Init(LCD_1in44.SCAN_DIR_DFT)
 WIDTH, HEIGHT = LCD.width, LCD.height
 _GAME_W, _GAME_H = 128, 128  # internal render resolution
-font = ImageFont.load_default()
+font = scaled_font(8)
 
 # Colors (green/black theme)
 COL_BG = (0, 0, 0)
@@ -148,8 +149,8 @@ def _update_state(state):
 
 def _draw_game(lcd, state):
     """Render game state to LCD."""
-    img = Image.new("RGB", (_GAME_W, _GAME_H), COL_BG)
-    d = ImageDraw.Draw(img)
+    img = square_canvas(COL_BG)
+    d = UniformDraw(img)
 
     # Ground
     d.rectangle((0, GROUND_Y, _GAME_W, _GAME_H), fill=COL_GROUND)
@@ -206,7 +207,7 @@ def _draw_game(lcd, state):
         d.text((25, 74), "OK=retry K3=quit", font=font, fill=COL_DIM)
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     lcd.LCD_ShowImage(img, 0, 0)
 
 

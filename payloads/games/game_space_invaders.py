@@ -25,6 +25,7 @@ import RPi.GPIO as GPIO
 import LCD_1in44, LCD_Config
 from PIL import Image, ImageDraw, ImageFont
 from payloads._input_helper import get_button
+from payloads._display_helper import letterbox_fit
 
 PINS = {
     "UP": 6, "DOWN": 19, "LEFT": 5, "RIGHT": 26,
@@ -282,7 +283,7 @@ def draw_game(state):
         d.text((12, 72), "K1:Restart K3:Exit", font=font, fill="#888")
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox_fit(img)
     LCD.LCD_ShowImage(img, 0, 0)
 
 
@@ -300,7 +301,7 @@ def main():
     d.text((10, 62), "K1=Restart", font=font, fill="#006600")
     d.text((10, 74), "K3=Exit", font=font, fill="#006600")
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox_fit(img)
     LCD.LCD_ShowImage(img, 0, 0)
     time.sleep(1.0)
 

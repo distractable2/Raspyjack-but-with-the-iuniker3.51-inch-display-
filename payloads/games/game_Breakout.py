@@ -39,6 +39,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Shared input helper (WebUI virtual + GPIO)
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 # ---------------------------------------------------------------------------
 # 1) GPIO pin mapping (BCM numbering)
@@ -89,7 +90,7 @@ for pin in PINS.values():
 
 LCD = LCD_1in44.LCD()
 LCD.LCD_Init(LCD_1in44.SCAN_DIR_DFT)
-FONT = ImageFont.load_default()
+FONT = scaled_font(8)
 
 # ---------------------------------------------------------------------------
 # 4) Helper classes
@@ -243,11 +244,11 @@ def main():
             ball.vx = ball.vy = 0  # freeze ball
 
         # -------------------------------- Render -------------------------------
-        img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-        d = ImageDraw.Draw(img)
+        img = square_canvas("black")
+        d = UniformDraw(img)
         draw_screen(d, paddle, ball, bricks, score)
         if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-            img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+            img = letterbox(img)
         LCD.LCD_ShowImage(img, 0, 0)
 
         # -------------------------------- Timing -------------------------------

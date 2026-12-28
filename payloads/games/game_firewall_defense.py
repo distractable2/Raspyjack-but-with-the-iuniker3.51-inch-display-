@@ -23,6 +23,7 @@ import RPi.GPIO as GPIO
 import LCD_1in44, LCD_Config
 from PIL import Image, ImageDraw, ImageFont
 from payloads._input_helper import get_button
+from payloads._display_helper import letterbox_fit
 
 PINS = {
     "UP": 6, "DOWN": 19, "LEFT": 5, "RIGHT": 26,
@@ -545,7 +546,7 @@ def _draw(lcd, s):
 
     # Resize for LCD
     if _GW != WIDTH or _GH != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox_fit(img)
     lcd.LCD_ShowImage(img, 0, 0)
 
 

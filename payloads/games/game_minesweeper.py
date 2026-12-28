@@ -25,6 +25,7 @@ import RPi.GPIO as GPIO
 import LCD_1in44, LCD_Config
 from PIL import Image, ImageDraw, ImageFont
 from payloads._input_helper import get_button
+from payloads._display_helper import UniformDraw, scaled_font, square_canvas, letterbox
 
 PINS = {
     "UP": 6, "DOWN": 19, "LEFT": 5, "RIGHT": 26,
@@ -38,7 +39,7 @@ LCD = LCD_1in44.LCD()
 LCD.LCD_Init(LCD_1in44.SCAN_DIR_DFT)
 WIDTH, HEIGHT = LCD.width, LCD.height
 _GAME_W, _GAME_H = 128, 128
-font = ImageFont.load_default()
+font = scaled_font(8)
 
 # ---------------------------------------------------------------------------
 # Game constants
@@ -174,8 +175,8 @@ def _draw_cell(d, r, c, mines, counts, revealed, flagged, cursor_r, cursor_c, sh
 def draw_board(mines, counts, revealed, flagged, cursor_r, cursor_c,
                game_over, won, show_all):
     """Render the full game board."""
-    img = Image.new("RGB", (_GAME_W, _GAME_H), "black")
-    d = ImageDraw.Draw(img)
+    img = square_canvas("black")
+    d = UniformDraw(img)
 
     flags = _count_flags(flagged)
     d.rectangle((0, 0, 127, 13), fill="#111")
@@ -197,7 +198,7 @@ def draw_board(mines, counts, revealed, flagged, cursor_r, cursor_c,
         d.text((15, 65), "K2:New  K3:Exit", font=font, fill="#888")
 
     if _GAME_W != WIDTH or _GAME_H != HEIGHT:
-        img = img.resize((WIDTH, HEIGHT), Image.NEAREST)
+        img = letterbox(img)
     LCD.LCD_ShowImage(img, 0, 0)
 
 
