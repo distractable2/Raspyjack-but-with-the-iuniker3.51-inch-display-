@@ -1,8 +1,9 @@
 
-> **Running on a 480x320 DPI display?** This fork adds support for a 480x320
-> RGB565 DPI panel (iUniker MZP351HV00BR) on a Pi Zero 2 W. See
-> [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md) for wiring, boot
-> overlay, and setup.
+> **This fork is for the iUniker 3.5" 480×320 DPI display (MZP351HV00BR)** on a
+> Pi Zero 2 W. It is a parallel RGB panel, not one of the common 3.5" SPI
+> screens. See [the display section](#dpi-display) for how it differs, and
+> [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md) for boot
+> configuration and setup.
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Raspberry%20Pi-red?style=flat-square&logo=raspberry-pi">
@@ -19,7 +20,7 @@
 
 <div align="center">
   <img src="github-img/mpi3501_preview.jpg" width="520" alt="RaspyJack running on MPI3501 3.5 inch 480×320 touchscreen"/>
-  <p><em>RaspyJack on a 3.5" MPI3501 480×320 touchscreen with on-screen virtual buttons</em></p>
+  <p><em>The 480×320 interface with on-screen virtual buttons. Photo is from the upstream build and shows the MPI3501 SPI screen, not the iUniker DPI panel.</em></p>
 </div>
 
 ---
@@ -36,8 +37,8 @@ RaspyJack is for **authorized security testing, research, and education only**.
 
 ## ✨ What RaspyJack includes
 
-- LCD-driven handheld-style interface (Waveshare 1.44" HAT **or** MPI3501 3.5" 480×320 touchscreen)
-- On-screen virtual touch buttons when using the MPI3501 (no physical joystick needed)
+- LCD-driven handheld-style interface on the iUniker 3.5" 480×320 DPI touchscreen
+- On-screen virtual touch buttons (no physical joystick needed)
 - Payload categories (reconnaissance, interception, exfiltration, etc.)
 - Loot collection + browsing
 - WebUI remote control dashboard
@@ -59,19 +60,9 @@ Check the WIKI for more ! https://github.com/7h30th3r0n3/Raspyjack/wiki
     <th>Buy</th>
   </tr>
   <tr>
-    <td><strong>Waveshare 1.44" LCD HAT</strong></td>
-    <td>SPI TFT 128×128 + joystick + 3 buttons</td>
-    <td>
-      <a href="https://s.click.aliexpress.com/e/_c3HTOQQn">Buy</a><br/>
-      <a href="https://s.click.aliexpress.com/e/_EwDqSv4">Buy</a>
-    </td>
-  </tr>
-  <tr>
-    <td><strong>MPI3501 3.5" LCD (alternative)</strong></td>
-    <td>SPI TFT 480×320, ILI9486 + XPT2046 resistive touch, FBTFT framebuffer</td>
-    <td>
-      <a href="https://s.click.aliexpress.com/e/_oBa2coe">Buy</a>
-    </td>
+    <td><strong>iUniker 3.5" DPI display (MZP351HV00BR)</strong></td>
+    <td>480×320 parallel RGB565 (DPI) TFT, ~69 Hz refresh, ADS7846 resistive touch. Mounts on the 40-pin header and uses 25 GPIOs</td>
+    <td>–</td>
   </tr>
   <tr>
     <td><strong>Raspberry Pi Zero 2 WH</strong></td>
@@ -117,7 +108,7 @@ Check the WIKI for more ! https://github.com/7h30th3r0n3/Raspyjack/wiki
   </tr>
 </table>
 
-<p><em>Note:</em> Raspberry Pi 4/5 is not fully tested yet. It should work through WebUI but screen may need adjustment. The MPI3501 display is a good option for Pi 3/4/5 as it uses the standard Linux framebuffer. Feedback is welcome.</p>
+<p><em>Note:</em> Raspberry Pi 4/5 is not fully tested yet. It should work through WebUI but screen may need adjustment. The DPI display setup in this fork was developed on a Pi Zero 2 W. Feedback is welcome.</p>
 
 ---
 
@@ -167,22 +158,55 @@ Examples commonly used:
 
 ---
 
-## �️ MPI3501 3.5" Display Support (480×320)
+<a id="dpi-display"></a>
 
-RaspyJack now supports the **MPI3501 3.5" 480×320 SPI touchscreen** as an alternative to the original Waveshare 1.44" HAT. This is a larger, higher-resolution display with resistive touch input.
+## 🖥️ iUniker 3.5" DPI Display (480×320)
 
-### What changed
+This fork targets the **iUniker MZP351HV00BR**, a 3.5" 480×320 touchscreen driven over **DPI** (parallel RGB). Most 3.5" Raspberry Pi screens, including the MPI3501 used by the [upstream 3.5" build](https://github.com/FRSname/Raspyjack-rpi4-3.5-LCD), use SPI instead. They look similar, but the drivers and boot configuration are not interchangeable.
+
+### DPI compared with the SPI version
+
+| | iUniker MZP351HV00BR (this fork) | MPI3501 (upstream build) |
+|---|---|---|
+| **Pixel interface** | Parallel RGB565, 16 data lines plus clock and sync | Serial, over SPI |
+| **How frames reach the panel** | The Pi's display hardware scans the framebuffer out continuously | The kernel sends each update over the SPI bus |
+| **Refresh** | ~69 Hz (12 MHz pixel clock) | Limited by SPI bus speed |
+| **Kernel driver** | `vc4-kms-dpi-generic` | FBTFT, installed by LCD-show |
+| **Touch** | ADS7846-compatible, resistive | XPT2046, resistive |
+
+The refresh figure comes from the configured panel timings: 12 MHz ÷ (520 × 334 total pixels per frame). How often the picture actually changes depends on how fast RaspyJack or a payload draws.
+
+### GPIO usage
+
+| Function | GPIOs (BCM) |
+|---|---|
+| Pixel clock, data enable, vsync, hsync | 0–3 |
+| Blue (5 bits) | 4–8 |
+| Green (6 bits) | 12–17 |
+| Red (5 bits) | 20–24 |
+| Touch (SPI0 MISO, MOSI, SCLK) | 9–11 |
+| Touch interrupt | 27 |
+| Backlight | 18 |
+
+That is 25 of the header's 28 GPIOs, leaving only **19, 25 and 26** free. The usual I²C (2, 3) and UART (14, 15) pins are taken, and the Waveshare 1.44" HAT's buttons conflict with the panel, so other GPIO HATs generally won't work alongside it. USB accessories are unaffected.
+
+### Setup
+
+The panel needs its own boot configuration. Follow [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md).
+
+> ⚠️ `install_raspyjack.sh` still contains the upstream MPI3501 steps: it runs `LCD35-show` and enables SPI and I²C in `config.txt`. Those settings are for the SPI screen and conflict with the DPI panel.
+
+### How it works
 
 | Area | Details |
 |---|---|
-| **Display driver** | New `LCD_480x320.py` — writes PIL images to the Linux framebuffer (`/dev/fb*`) instead of bit-banging SPI. Uses the kernel FBTFT driver installed by [goodtft/LCD-show](https://github.com/goodtft/LCD-show). |
-| **Touch input** | `rj_input.py` rewritten for `python3-evdev`. Reads the XPT2046 touch controller via the kernel `ads7846` overlay. Auto-loads calibration from `/usr/share/X11/xorg.conf.d/99-calibration.conf`. |
-| **Virtual buttons** | Since the MPI3501 has no physical joystick/buttons, an on-screen button bar (8 buttons) is rendered at the bottom 50 px of the display. Touch zones map to UP/DOWN/LEFT/RIGHT/OK/KEY1/KEY2/KEY3. |
-| **Framebuffer claiming** | `_claim_framebuffer()` stops getty, display-manager, and detaches the text console (`con2fbmap`) so RaspyJack has exclusive access to the framebuffer — no more flashing. |
-| **Auto-rotation** | The MPI3501 framebuffer is natively 320×480 (portrait). The driver auto-detects this via `/sys/class/graphics/fb*/virtual_size` and rotates the image 90° before writing. |
-| **Payload compatibility** | `payloads/_input_helper.py` monkey-patches `RPi.GPIO` so payloads that call `GPIO.input()` don't crash (returns "not pressed"). `rj_input.stop_listener()` releases the exclusive evdev grab before launching a payload subprocess, and re-grabs after. |
-| **WebUI** | Canvas elements updated to 480×320 with 3:2 aspect ratio. Device preview is 700 px wide on desktop. Terminal moved below the screen preview. |
-| **Install script** | `install_raspyjack.sh` clones `goodtft/LCD-show`, runs `LCD35-show`, disables the desktop (multi-user.target), stops getty@tty1, and detaches the console from the LCD framebuffer. |
+| **Display driver** | `LCD_480x320.py` writes PIL images as RGB565 to the Linux framebuffer (`/dev/fb0`). `LCD_1in44.py` is a shim over it, so existing payloads keep working. |
+| **Touch input** | `rj_input.py` reads the touch controller through the kernel `ads7846` overlay using `python3-evdev`. |
+| **Virtual buttons** | An 8-button bar is drawn along the bottom of the screen. Touch zones map to UP/DOWN/LEFT/RIGHT/OK/KEY1/KEY2/KEY3. |
+| **Framebuffer claiming** | `_claim_framebuffer()` stops anything else drawing to the screen (getty, display manager, text console) to prevent flashing. |
+| **Rotation** | The panel is natively landscape, so no rotation is applied. The driver still rotates automatically if it finds a portrait framebuffer. |
+| **Payload compatibility** | `payloads/_input_helper.py` patches `RPi.GPIO` so payloads that call `GPIO.input()` don't crash. Touch is released before a payload launches and re-grabbed afterwards. |
+| **WebUI** | Canvas elements are 480×320 with a 3:2 aspect ratio. |
 
 ### Environment variables
 
@@ -222,7 +246,7 @@ sudo apt update
 sudo apt install -y git
 sudo -i
 cd /root
-git clone https://github.com/7h30th3r0n3/raspyjack.git Raspyjack
+git clone https://github.com/distractable2/Raspyjack-but-with-the-iuniker3.51-inch-display-.git Raspyjack
 cd Raspyjack
 chmod +x install_raspyjack.sh
 ./install_raspyjack.sh
@@ -239,7 +263,8 @@ After reboot, RaspyJack should be available on-device.
 sudo -i
 cd /root
 rm -rf Raspyjack
-git clone https://github.com/7h30th3r0n3/raspyjack.git Raspyjack
+git clone https://github.com/distractable2/Raspyjack-but-with-the-iuniker3.51-inch-display-.git Raspyjack
+cd Raspyjack
 chmod +x install_raspyjack.sh
 ./install_raspyjack.sh
 reboot
