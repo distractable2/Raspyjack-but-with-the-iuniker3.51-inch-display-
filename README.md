@@ -205,7 +205,7 @@ To set it up by hand or tune touch, see [docs/480x320-DPI-Display.md](docs/480x3
 | **Virtual buttons** | An 8-button bar is drawn along the bottom of the screen. Touch zones map to UP/DOWN/LEFT/RIGHT/OK/KEY1/KEY2/KEY3. |
 | **Framebuffer claiming** | `_claim_framebuffer()` stops anything else drawing to the screen (getty, display manager, text console) to prevent flashing. |
 | **Rotation** | The panel is natively landscape, so no rotation is applied. The driver still rotates automatically if it finds a portrait framebuffer. |
-| **Payload compatibility** | `payloads/_input_helper.py` patches `RPi.GPIO` so payloads that call `GPIO.input()` don't crash. Touch is released before a payload launches and re-grabbed afterwards. |
+| **Payload compatibility** | `RPi/GPIO.py` keeps RaspyJack and payloads from reusing the panel's pins as buttons, which would tint the screen green. GPIO 19, 25 and 26 still work normally. Touch is released before a payload launches and re-grabbed afterwards. |
 | **WebUI** | Canvas elements are 480×320 with a 3:2 aspect ratio. |
 
 ### Environment variables
@@ -216,6 +216,7 @@ To set it up by hand or tune touch, see [docs/480x320-DPI-Display.md](docs/480x3
 | `RJ_FB_ROTATE` | `auto` | Override rotation: `0`, `90`, `180`, `270`, or `auto` |
 | `RJ_TOUCH_SWAP_XY` | from calibration file | `1` to swap X/Y axes, `0` to disable |
 | `RJ_TOUCH_CAL` | from calibration file | Comma-separated calibration: `xmin,xmax,ymin,ymax` (e.g. `3936,227,268,3880`) |
+| `RJ_PANEL_GUARD` | `1` | `0` lets payloads use the panel's GPIO pins (the display will glitch) |
 | `RJ_TOUCH_DEBUG` | `0` | `1` to log raw → calibrated touch coordinates for the first 20 touches |
 | `RJ_TOUCH_BUTTONS` | `1` | `0` to hide the on-screen button bar |
 
@@ -253,7 +254,7 @@ chmod +x install_raspyjack.sh
 reboot
 ```
 
-After reboot, RaspyJack should be available on-device.
+After the reboot, the screen walks you through a short touch and color setup, then RaspyJack opens. If nobody taps for a minute, it opens anyway and asks again next time. To repeat the setup, run **Payloads → Utilities → screen_setup**.
 
 ---
 

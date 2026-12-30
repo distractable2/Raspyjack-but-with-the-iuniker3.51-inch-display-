@@ -23,6 +23,8 @@ import os
 import time
 import numpy as np
 
+import panel_config
+
 # ---------------------------------------------------------------------------
 # WebUI frame mirror (used by device_server.py) – carried over from LCD_1in44
 # ---------------------------------------------------------------------------
@@ -272,9 +274,17 @@ def _create_button_bar():
     _button_bar_mask = bar.split()[3]            # alpha channel
 
 
+# Correction for panels that swap or invert colors (see display_setup.py).
+_color = panel_config.color()
+
+
 def _pil_to_rgb565(image) -> bytes:
     """Convert a PIL RGB image to raw RGB565 bytes (little-endian)."""
     arr = np.asarray(image, dtype=np.uint16)
+    if _color["invert"]:
+        arr = 255 - arr
+    if _color["order"] != [0, 1, 2]:
+        arr = arr[:, :, _color["order"]]
     r = (arr[:, :, 0] >> 3) & 0x1F
     g = (arr[:, :, 1] >> 2) & 0x3F
     b = (arr[:, :, 2] >> 3) & 0x1F
@@ -293,11 +303,17 @@ class LCD:
         self.width  = LCD_WIDTH
         self.height = LCD_HEIGHT
 
+    def set_color(self, color):
+        """Use this color correction for frames drawn from now on."""
+        global _color
+        _color = color
+
     # -- public API kept identical to LCD_1in44 ----------------------------
 
     def LCD_Init(self, scan_dir=SCAN_DIR_DFT):
         """Open the framebuffer device.  scan_dir is ignored (kernel handles it)."""
         global _fb_path, _fb_fd
+        self.set_color(panel_config.color())    # setup may have changed it
         _fb_path = _find_fb_device()
 
         # Stop fbcp, desktop, and console – claim the framebuffer exclusively

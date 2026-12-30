@@ -22,6 +22,22 @@ from functools import partial
 import time
 import sys
 import requests  # For Discord webhook integration
+
+# Payloads and helpers started from here must find RaspyJack's RPi.GPIO guard,
+# which keeps the DPI panel's pins from being reused as buttons.
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _ROOT not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        filter(None, (_ROOT, os.environ.get("PYTHONPATH"))))
+
+# First start: calibrate touch and check colors. This must finish before
+# rj_input is imported, because that takes over the touch device.
+try:
+    subprocess.run([sys.executable, os.path.join(_ROOT, "display_setup.py"),
+                    "--first-run"], check=False)
+except OSError as exc:
+    print(f"[setup] Could not run screen setup: {exc}")
+
 import rj_input  # Virtual input bridge (WebSocket → Unix socket)
 
 # WiFi Integration - Add dual interface support

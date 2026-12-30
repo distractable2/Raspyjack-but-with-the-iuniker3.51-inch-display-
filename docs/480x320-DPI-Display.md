@@ -75,8 +75,27 @@ fbset -fb /dev/fb0
 cat /sys/class/graphics/fb0/name   # vc4drmfb
 ```
 
-Touch min/max and `swapxy` may need tuning for your panel; adjust the
-`ads7846` line and reboot.
+Leave the `ads7846` line as it is: RaspyJack measures touch direction and range
+itself (see below).
+
+### Touch and color setup
+
+The first time RaspyJack starts, `display_setup.py` asks you to tap four crosses,
+checks the result with two more, then asks whether the colors match their names.
+The answers are saved for that device in `config/display.json`.
+
+To run it again, open **Payloads > Utilities > screen_setup**. If touch is too far
+off to get there, clear the settings over SSH and follow the setup on screen:
+
+```bash
+sudo python3 /root/Raspyjack/display_setup.py --reset
+sudo systemctl restart raspyjack
+```
+
+**Green or tinted background:** something has taken over the panel's GPIO pins.
+RaspyJack used to do this itself, because the original HAT had buttons on GPIO 5,
+6, 13, 16, 20 and 21. `RPi/GPIO.py` now prevents it. If you updated from an older
+version, reboot once to give the pins back to the panel.
 
 ---
 

@@ -6,6 +6,9 @@
 .webui_session_secret
 .webui_token
 
+# Per-device touch and color settings
+/config/display.json
+
 # =========================
 # Logs / Scans
 # =========================

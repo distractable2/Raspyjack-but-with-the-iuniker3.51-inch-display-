@@ -34,6 +34,8 @@ Public API (unchanged):
 import os, json, threading, socket, queue, atexit, time
 from typing import Optional
 
+import panel_config
+
 # Screen dimensions (must match LCD_480x320 / LCD_Config)
 SCREEN_W = 480
 SCREEN_H = 320
@@ -118,6 +120,16 @@ def _load_touch_calibration() -> None:
                 return
         except Exception:
             pass
+
+    # ── saved by display_setup.py for this device ────────────────
+    saved = panel_config.touch()
+    if saved and env_swap is None:
+        _touch_swap_xy = saved["swap_xy"]
+        _touch_cal_x = tuple(saved["x"])
+        _touch_cal_y = tuple(saved["y"])
+        print(f"[rj_input] Calibration ({panel_config.PATH}): "
+              f"swap={_touch_swap_xy} X={_touch_cal_x} Y={_touch_cal_y}")
+        return
 
     # ── auto-detect from LCD35-show config ───────────────────────
     _CAL_PATHS = (
@@ -413,8 +425,9 @@ def stop_listener():
 
 def restart_listener():
     """Recreate both the WebSocket and touch listeners."""
-    global _ws_thread, _touch_thread
+    global _ws_thread, _touch_thread, _touch_cal_loaded
     _ws_cleanup()
+    _touch_cal_loaded = False       # screen setup may have changed it
     _ws_thread = None
     _touch_thread = None
     _ensure_started()
