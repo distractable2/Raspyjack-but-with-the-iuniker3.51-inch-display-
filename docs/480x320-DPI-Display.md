@@ -26,6 +26,9 @@ DRM framebuffer (`/dev/fb0`, `vc4drmfb`, 480x320, 16bpp RGB565).
 
 ## 2. Boot configuration
 
+`install_raspyjack.sh` does this for you. The details are here for manual setup
+and touch tuning.
+
 In `/boot/firmware/config.txt` the KMS driver is enabled and the panel overlay
 is included:
 
@@ -105,9 +108,13 @@ RJ_FRAME_PATH=/tmp/frame.jpg python3 payloads/games/game_2048.py </dev/null
 ## 4. Install
 
 1. Flash Raspberry Pi OS and install RaspyJack as usual (`install_raspyjack.sh`).
-2. Add the boot configuration from section 2 and reboot.
-3. Start the services: `raspyjack.service`, `raspyjack-device.service`,
-   `raspyjack-webui.service`.
+   The installer adds the boot configuration from section 2 and enables the
+   RaspyJack services.
+2. Reboot. The display and touch only work after this.
+
+The installer saves the old file as `config.txt.raspyjack-<date>.bak` and
+comments out conflicting settings with the prefix `# RaspyJack DPI:`. An existing
+`mzp351hv00br.txt` is kept, so touch tuning survives a re-run.
 
 No userspace SPI display libraries (luma.lcd, spidev for the panel) are needed -
 the kernel DPI driver handles the panel and RaspyJack writes to the framebuffer.

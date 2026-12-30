@@ -192,9 +192,9 @@ That is 25 of the header's 28 GPIOs, leaving only **19, 25 and 26** free. The us
 
 ### Setup
 
-The panel needs its own boot configuration. Follow [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md).
+`install_raspyjack.sh` sets up the panel's boot configuration. It backs up `config.txt` first, then comments out any settings that conflict with the panel, such as I²C, SPI and UART. Reboot when it finishes; the display and touch don't work until then.
 
-> ⚠️ `install_raspyjack.sh` still contains the upstream MPI3501 steps: it runs `LCD35-show` and enables SPI and I²C in `config.txt`. Those settings are for the SPI screen and conflict with the DPI panel.
+To set it up by hand or tune touch, see [docs/480x320-DPI-Display.md](docs/480x320-DPI-Display.md).
 
 ### How it works
 
@@ -229,7 +229,7 @@ rj_input.py             MOD   – evdev touch + calibration + two-tier zones + g
 raspyjack.py            MOD   – safe GPIO wrapper, payload touch handoff
 payloads/_input_helper.py MOD – GPIO monkey-patch, rj_input auto-start in payloads
 gui_conf.json           MOD   – MPI3501 / framebuffer / evdev config
-install_raspyjack.sh    MOD   – LCD-show install, console/desktop disable
+install_raspyjack.sh    MOD   – DPI panel boot config, console/desktop disable
 web/index.html          MOD   – 480×320 canvas, layout restructured
 web/app.js              MOD   – hi-DPI setup with 480×320
 index.html              MOD   – 480×320 canvas, layout restructured

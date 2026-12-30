@@ -3,8 +3,8 @@
 # ------------------------------------------------------------
 # * Idempotent   – safe to run multiple times
 # * Bookworm‑ready – handles /boot/firmware/config.txt move
-# * Enables I²C/SPI, installs all deps, sets up systemd units
-# * Ends with a health‑check (SPI nodes + Python imports)
+# * Configures the iUniker 3.5" DPI panel, installs all deps, sets up systemd units
+# * Ends with a health‑check (display, touch + Python imports)
 # * NEW: WiFi attack support with aircrack-ng and USB dongle tools
 # ------------------------------------------------------------
 set -euo pipefail
@@ -26,14 +26,6 @@ fi
 # ───── 1 ▸ locate active config.txt ──────
 CFG=/boot/firmware/config.txt; [[ -f $CFG ]] || CFG=/boot/config.txt
 info "Using config file: $CFG"
-add_dtparam() {
-  local param="$1"
-  if grep -qE "^#?\s*${param%=*}=on" "$CFG"; then
-    sudo sed -Ei "s|^#?\s*${param%=*}=.*|${param%=*}=on|" "$CFG"
-  else
-    echo "$param" | sudo tee -a "$CFG" >/dev/null
-  fi
-}
 
 # ───── 2 ▸ install / upgrade required APT packages ───────────
 PACKAGES=(
@@ -98,71 +90,105 @@ mkdir -p /usr/share/fonts/truetype/fontawesome
 cd /usr/share/fonts/truetype/fontawesome
 wget https://use.fontawesome.com/releases/v6.5.1/webfonts/fa-solid-900.ttf
 
-# ───── 3 ▸ enable I²C / SPI & kernel modules ────────────────
-step "Enabling I²C & SPI …"
-add_dtparam dtparam=i2c_arm=on
-add_dtparam dtparam=i2c1=on
-add_dtparam dtparam=spi=on
+# ───── 3 ▸ iUniker 3.5" DPI display (MZP351HV00BR) ──────────
+# Parallel RGB565 panel driven by the kernel's vc4-kms-dpi-generic overlay.
+# It uses GPIO 0-18, 20-24 and 27, so I²C, the UART and SPI chip selects
+# cannot be enabled at the same time.  See docs/480x320-DPI-Display.md.
+PANEL_FILE=mzp351hv00br.txt
+PANEL_BEGIN="# BEGIN MZP351HV00BR MANAGED CONFIG"
+PANEL_END="# END MZP351HV00BR MANAGED CONFIG"
 
-MODULES=(i2c-bcm2835 i2c-dev spi_bcm2835 spidev)
-for m in "${MODULES[@]}"; do
-  grep -qxF "$m" /etc/modules || echo "$m" | sudo tee -a /etc/modules >/dev/null
-  sudo modprobe "$m" || true
-done
+configure_dpi_panel() {
+  local boot_dir new backup disabled
+  boot_dir=$(dirname "$CFG")
 
-grep -qE '^dtoverlay=spi0-[12]cs' "$CFG" || echo 'dtoverlay=spi0-2cs' | sudo tee -a "$CFG" >/dev/null
+  local overlay
+  for overlay in vc4-kms-v3d vc4-kms-dpi-generic ads7846 spi0-0cs; do
+    [ -f "$boot_dir/overlays/$overlay.dtbo" ] \
+      || fail "Missing $overlay.dtbo – update Raspberry Pi OS, then re-run this script."
+  done
 
-# ───── 3‑b ▸ MPI3501 display driver (goodtft/lcd-show) ──────
-# The MPI3501 is a 3.5" 480×320 SPI TFT with XPT2046 touch.
-# The lcd-show package installs the FBTFT kernel driver, configures
-# /boot/config.txt overlays and sets up touch calibration.
-# NOTE: LCD35-show triggers a reboot.  The script detects whether
-#       the driver is already installed and skips if so.
-step "Installing MPI3501 display driver (goodtft/lcd-show) …"
-
-LCD_SHOW_DIR="/root/lcd-show"
-_LCD_DRIVER_INSTALLED=0
-
-# Check if the FBTFT overlay is already in config.txt
-if grep -qE '^dtoverlay=tft35a' "$CFG" 2>/dev/null; then
-  info "MPI3501 FBTFT overlay already present in $CFG – skipping lcd-show."
-  _LCD_DRIVER_INSTALLED=1
-fi
-
-if [ "$_LCD_DRIVER_INSTALLED" -eq 0 ]; then
-  # Clone if not already present
-  if [ ! -d "$LCD_SHOW_DIR" ]; then
-    git clone https://github.com/goodtft/lcd-show.git "$LCD_SHOW_DIR"
-  else
-    info "lcd-show directory already exists at $LCD_SHOW_DIR"
+  # An unterminated block would make the clean-up below eat the rest of the file.
+  if [ "$(grep -cFx "$PANEL_BEGIN" "$CFG")" != "$(grep -cFx "$PANEL_END" "$CFG")" ]; then
+    fail "Unbalanced MZP351HV00BR markers in $CFG – fix them by hand, then re-run."
   fi
-  chmod -R 755 "$LCD_SHOW_DIR"
 
-  # Show available 3.5" scripts for reference
-  info "Available 3.5\" display scripts:"
-  ls "$LCD_SHOW_DIR"/*35* 2>/dev/null || warn "No *35* scripts found in lcd-show"
+  # Panel settings.  Keep an existing file: it may hold touch tuning.
+  if [ -f "$boot_dir/$PANEL_FILE" ]; then
+    info "Keeping existing $boot_dir/$PANEL_FILE"
+  else
+    sudo tee "$boot_dir/$PANEL_FILE" >/dev/null <<'PANEL'
+# iUniker MZP351HV00BR
+#
+# Uses drivers / Device Tree overlays supplied by the OS kernel.
+# vc4-kms-v3d must be loaded before this file is included.
 
-  # Install the driver (LCD35-show).
-  # This modifies /boot/config.txt and sets up fbcp + touch.
-  # It will reboot the Pi at the end.  We mark a flag so that
-  # after reboot the install script can be re-run to finish.
-  RASPYJACK_INSTALL_STATE="/root/.raspyjack_install_state"
-  echo "lcd-show-done" > "$RASPYJACK_INSTALL_STATE"
+# Touch is permanently selected, so free the SPI0 chip-select pins
+# for the RGB565 DPI data bus.
+dtoverlay=spi0-0cs
+dtoverlay=ads7846,penirq=27,swapxy=1,xmin=180,xmax=3900,ymin=180,ymax=3900
 
-  step "Running LCD35-show – this will REBOOT the Pi …"
-  info "After reboot, re-run this script to finish installation."
-  cd "$LCD_SHOW_DIR"
-  sudo ./LCD35-show
-  # Script will not reach here – LCD35-show reboots the system
-  exit 0
-fi
+# 480x320 RGB565 DPI panel.
+dtoverlay=vc4-kms-dpi-generic
+dtparam=hactive=480,hfp=20,hsync=10,hbp=10
+dtparam=vactive=320,vfp=10,vsync=2,vbp=2
+dtparam=clock-frequency=12000000
+dtparam=hsync-invert,vsync-invert,pixclk-invert
+dtparam=rgb565-padhi
 
-# If we reach here after a reboot, clean up the state file
-rm -f /root/.raspyjack_install_state 2>/dev/null || true
+# GPIO18 controls the backlight.
+dtparam=backlight-gpio=18
+gpio=18=op,dh,pd
+PANEL
+    info "Wrote $boot_dir/$PANEL_FILE"
+  fi
+
+  # Build the new config.txt: drop our old block, comment out settings that
+  # claim the panel's pins (or load another display driver), re-add the block.
+  new=$(mktemp)
+  awk -v b="$PANEL_BEGIN" -v e="$PANEL_END" '
+    { sub(/\r$/, "") }
+    $0 == b { skip = 1; next }
+    $0 == e { skip = 0; next }
+    skip { next }
+    /^[ \t]*dtparam=(i2c|i2c_arm|i2c1|i2c_vc|i2c0|spi|i2s)(=(on|true|yes|1))?[ \t]*$/ ||
+    /^[ \t]*enable_uart=1[ \t]*$/ ||
+    /^[ \t]*dtoverlay=(spi[01]-[0-9]cs|tft35a|mhs35|waveshare35|piscreen|ads7846|w1-gpio|vc4-fkms-v3d)/ {
+      print "# RaspyJack DPI: " $0; next
+    }
+    { print }
+  ' "$CFG" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$new"
+
+  local need_kms=1 need_fb=1
+  grep -qE '^[[:space:]]*dtoverlay=vc4-kms-v3d' "$new" && need_kms=0
+  grep -qE '^[[:space:]]*max_framebuffers=' "$new" && need_fb=0
+  {
+    printf '\n%s\n[all]\n' "$PANEL_BEGIN"
+    [ "$need_kms" -eq 0 ] || echo "dtoverlay=vc4-kms-v3d"
+    [ "$need_fb" -eq 0 ] || echo "max_framebuffers=2"
+    printf 'include %s\n%s\n' "$PANEL_FILE" "$PANEL_END"
+  } >> "$new"
+
+  if cmp -s "$new" "$CFG"; then
+    info "$CFG is already set up for the DPI panel"
+  else
+    backup="$CFG.raspyjack-$(date +%Y%m%d-%H%M%S).bak"
+    sudo cp "$CFG" "$backup"
+    info "Backed up $CFG to $backup"
+    disabled=$(diff "$CFG" "$new" | sed -n 's/^> # RaspyJack DPI: /  /p' || true)
+    [ -z "$disabled" ] || warn "Disabled settings that conflict with the panel:"$'\n'"$disabled"
+    sudo cp "$new" "$CFG"
+    info "Updated $CFG – takes effect after reboot"
+  fi
+  rm -f "$new"
+}
+
+step "Configuring iUniker 3.5\" DPI display …"
+configure_dpi_panel
 
 # ── Stop fbcp & disable desktop ──────────────────────────────────────
 # Raspyjack writes directly to the framebuffer.  Both fbcp (which
-# mirrors the HDMI desktop onto the SPI LCD) and the X11/Wayland
+# mirrors the HDMI desktop onto an SPI LCD) and the X11/Wayland
 # desktop MUST be stopped, otherwise they overwrite our frames
 # and the desktop also consumes touch events.
 step "Stopping fbcp and disabling desktop (Raspyjack owns the framebuffer) …"
@@ -556,26 +582,14 @@ set -e
 # ───── 6 ▸ final health‑check ────────────────────────────────
 step "Running post install checks …"
 
-# 6‑a Framebuffer device for MPI3501
-FOUND_FB=0
-for fb in /sys/class/graphics/fb*; do
-  [ -e "$fb/name" ] || continue
-  FB_NAME=$(cat "$fb/name" 2>/dev/null)
-  FB_DEV="/dev/$(basename $fb)"
-  if echo "$FB_NAME" | grep -qiE "ili9486|ili9488|fbtft|flexfb"; then
-    info "MPI3501 framebuffer found: $FB_DEV ($FB_NAME)"
-    FOUND_FB=1
-    break
-  fi
+# 6‑a DPI panel framebuffer (only appears after the first reboot)
+DPI_FOUND=0
+for conn in /sys/class/drm/card*-DPI-*; do
+  [ -e "$conn/status" ] || continue
+  info "DPI display found: $(basename "$conn") ($(cat "$conn/status" 2>/dev/null))"
+  DPI_FOUND=1
 done
-if [ "$FOUND_FB" -eq 0 ]; then
-  # Check if any fb exists at all (lcd-show may use a generic name)
-  if [ -e /dev/fb0 ]; then
-    info "Framebuffer /dev/fb0 exists (lcd-show driver assumed active)"
-  else
-    warn "No framebuffer device found – has lcd-show been installed?"
-  fi
-fi
+[ "$DPI_FOUND" -eq 1 ] || warn "DPI display not active yet – expected before the first reboot"
 
 # 6‑a2 Touch input device
 if ls /dev/input/event* >/dev/null 2>&1; then
@@ -589,10 +603,10 @@ if ls /dev/input/event* >/dev/null 2>&1; then
     fi
   done
   if [ "$TOUCH_FOUND" -eq 0 ]; then
-    warn "No ADS7846/XPT2046 touch device found in /dev/input/ – touch may not work"
+    warn "No ADS7846 touch device found in /dev/input/ – expected before the first reboot"
   fi
 else
-  warn "No /dev/input/event* devices – touch will not work"
+  warn "No /dev/input/event* devices – expected before the first reboot"
 fi
 
 # 6‑b WiFi attack tools check
@@ -643,7 +657,7 @@ if [ -d "/root/Raspyjack/bin" ]; then
 fi
 
 step "Installation finished successfully!"
-info "⚠️  Reboot is recommended to ensure overlays & services start cleanly."
-info "�️  Display: MPI3501 480×320 via framebuffer (lcd-show driver)"
-info "👆 Touch: XPT2046 via kernel evdev"
+info "⚠️  Reboot now: the display and touch only start working after a reboot."
+info "Display: iUniker 480×320 DPI panel via /dev/fb0"
+info "Touch: ADS7846 via kernel evdev"
 info "�📡 For WiFi attacks: Plug in USB WiFi dongle and run payloads/interception/deauth.py"
