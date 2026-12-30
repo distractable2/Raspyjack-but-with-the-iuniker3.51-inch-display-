@@ -29,10 +29,26 @@ try:
     from PIL import Image, ImageDraw, ImageFont
     import RPi.GPIO as GPIO
     from wifi_manager import WiFiManager
+    import rj_input
     LCD_AVAILABLE = True
 except Exception as e:
     print(f"LCD not available: {e}")
     LCD_AVAILABLE = False
+
+# Layout for 480x320. The touch button bar covers everything below y=270.
+TOP = 34            # first row
+ROW = 28            # row height
+ROWS = 6            # rows that fit
+HINT_Y = 212
+STATUS_Y = 240
+KEY_W, KEY_H = 38, 22       # keyboard cells
+
+TOUCH_BUTTONS = {
+    "KEY_UP_PIN": "UP", "KEY_DOWN_PIN": "DOWN", "KEY_LEFT_PIN": "LEFT",
+    "KEY_RIGHT_PIN": "RIGHT", "KEY_PRESS_PIN": "CENTER",
+    "KEY1_PIN": "KEY1", "KEY2_PIN": "KEY2", "KEY3_PIN": "KEY3",
+}
+
 
 class WiFiLCDInterface:
     def __init__(self):
@@ -77,6 +93,7 @@ class WiFiLCDInterface:
         # Data
         self.scanned_networks = []
         self.saved_profiles = []
+        self.show_message("Scanning for networks...", duration=0)
         self.refresh_data()
     
     def setup_buttons(self):
@@ -108,197 +125,99 @@ class WiFiLCDInterface:
         self.draw.line([(0, 26), (480, 26)], fill="blue", width=1)
     
     def draw_status_bar(self):
-        """Draw connection status at bottom."""
+        """Draw connection status above the button bar."""
         status = self.wifi_manager.get_connection_status()
         if status["status"] == "connected":
-            status_text = f"📶 {status['ssid'][:12]}"
-            color = "green"
+            text, color = f"Connected: {status['ssid'][:30]}", "green"
         else:
-            status_text = "📶 Disconnected"
-            color = "red"
-        
-        self.draw.text((2, 115), status_text, fill=color, font=self.font)
-    
+            text, color = "Disconnected", "red"
+        self.draw.text((4, STATUS_Y), text, fill=color, font=self.font)
+
+    def draw_hint(self, text):
+        self.draw.text((4, HINT_Y), text, fill="cyan", font=self.font)
+
+    def draw_rows(self, rows, selected, top=TOP, count=ROWS):
+        """Draw a list, scrolled so that the selected row is visible."""
+        start = max(0, min(selected - count // 2, len(rows) - count))
+        for line, row in enumerate(rows[start:start + count]):
+            y = top + line * ROW
+            if start + line == selected:
+                self.draw.rectangle([(0, y - 2), (480, y + ROW - 5)], fill="blue")
+            self.draw.text((8, y), row, fill="white", font=self.font)
+
     def draw_main_menu(self):
         """Draw main WiFi menu."""
         self.draw_header("WiFi Manager")
-        
-        menu_items = [
-            "📡 Scan Networks",
-            "💾 Saved Profiles", 
-            "🔗 Quick Connect",
-            "⚙️  Interface Config",
-            "📊 Status & Info",
-            "🚪 Exit"
-        ]
-        
-        y_pos = 18
-        for i, item in enumerate(menu_items):
-            if i == self.menu_index:
-                self.draw.rectangle([(0, y_pos-2), (480, y_pos+22)], fill="blue")
-                color = "white"
-            else:
-                color = "white"
-            
-            self.draw.text((4, y_pos), item[:30], fill=color, font=self.font)
-            y_pos += 28
-        
-        # Button hints
-        self.draw.text((2, 100), "↕️ Navigate  ⭕ Select", fill="cyan", font=self.font)
+        self.draw_rows(["Scan Networks", "Saved Profiles", "Quick Connect",
+                        "Interface Config", "Status & Info", "Exit"], self.menu_index)
+        self.draw_hint("OK: Select")
         self.draw_status_bar()
-    
+
     def draw_network_scan(self):
         """Draw scanned networks list."""
         self.draw_header("Available Networks")
-        
-        if not self.scanned_networks:
-            self.draw.text((4, 25), "No networks found", fill="red", font=self.font)
-            self.draw.text((4, 40), "KEY2: Scan again", fill="cyan", font=self.font)
+        if self.scanned_networks:
+            self.draw_rows([f"{(n.get('ssid') or 'Unknown')[:30]}"
+                            f"{'' if n.get('encrypted', False) else '  (open)'}"
+                            for n in self.scanned_networks], self.menu_index)
         else:
-            y_pos = 18
-            display_count = min(6, len(self.scanned_networks))
-            start_idx = max(0, self.menu_index - 2)
-            
-            for i in range(start_idx, min(start_idx + display_count, len(self.scanned_networks))):
-                network = self.scanned_networks[i]
-                ssid = network.get('ssid', 'Unknown')[:12]
-                
-                if i == self.menu_index:
-                    self.draw.rectangle([(0, y_pos-2), (480, y_pos+22)], fill="blue")
-                    color = "white"
-                else:
-                    color = "white"
-                
-                # Show encryption status
-                encrypted = "🔒" if network.get('encrypted', False) else "🔓"
-                self.draw.text((4, y_pos), f"{encrypted} {ssid}", fill=color, font=self.font)
-                y_pos += 12
-        
-        self.draw.text((2, 100), "⭕ Connect  KEY3: Back", fill="cyan", font=self.font)
+            self.draw.text((8, TOP), "No networks found", fill="red", font=self.font)
+        self.draw_hint("OK: Connect   K2: Scan again   K3: Back")
         self.draw_status_bar()
-    
+
     def draw_saved_profiles(self):
         """Draw saved WiFi profiles."""
         self.draw_header("Saved Profiles")
-        
-        if not self.saved_profiles:
-            self.draw.text((4, 25), "No saved profiles", fill="red", font=self.font)
-            self.draw.text((4, 40), "Scan & save networks", fill="cyan", font=self.font)
+        if self.saved_profiles:
+            self.draw_rows([f"{(p.get('ssid') or 'Unknown')[:30]}  ({p.get('priority', 1)})"
+                            for p in self.saved_profiles], self.menu_index)
         else:
-            y_pos = 18
-            display_count = min(6, len(self.saved_profiles))
-            start_idx = max(0, min(self.menu_index, len(self.saved_profiles) - display_count))
-            
-            for i in range(start_idx, start_idx + display_count):
-                if i >= len(self.saved_profiles):
-                    break
-                profile = self.saved_profiles[i]
-                ssid = profile.get('ssid', 'Unknown')[:12]
-                priority = profile.get('priority', 1)
-                
-                if i == self.menu_index:
-                    self.draw.rectangle([(0, y_pos-2), (480, y_pos+22)], fill="blue")
-                    color = "white"
-                else:
-                    color = "white"
-                
-                self.draw.text((4, y_pos), f"📁 {ssid} ({priority})", fill=color, font=self.font)
-                y_pos += 12
-        
-        self.draw.text((2, 100), "⭕ Con  K2: Del  K3: Back", fill="cyan", font=self.font)
+            self.draw.text((8, TOP), "No saved profiles", fill="red", font=self.font)
+        self.draw_hint("OK: Connect   K2: Delete   K3: Back")
         self.draw_status_bar()
-    
+
     def draw_interface_config(self):
         """Draw interface configuration."""
         self.draw_header("Interface Config")
-        
         interfaces = ["eth0"] + self.wifi_manager.wifi_interfaces
-        current_interface = self.wifi_manager.get_interface_for_tool()
-        
-        y_pos = 18
-        self.draw.text((4, y_pos), "Default Interface:", fill="yellow", font=self.font)
-        y_pos += 15
-        
-        for i, interface in enumerate(interfaces):
-            if i == self.menu_index:
-                self.draw.rectangle([(0, y_pos-2), (480, y_pos+22)], fill="blue")
-                color = "white"
-            else:
-                color = "white"
-            
-            # Show current selection
-            marker = "●" if interface == current_interface else "○"
-            self.draw.text((4, y_pos), f"{marker} {interface}", fill=color, font=self.font)
-            y_pos += 12
-        
-        self.draw.text((2, 100), "⭕ Select  KEY3: Back", fill="cyan", font=self.font)
+        current = self.wifi_manager.get_interface_for_tool()
+        self.draw.text((8, TOP), "Default interface:", fill="yellow", font=self.font)
+        self.draw_rows([f"{'>' if name == current else '  '} {name}" for name in interfaces],
+                       self.menu_index, top=TOP + ROW, count=ROWS - 1)
+        self.draw_hint("OK: Select   K3: Back")
         self.draw_status_bar()
-    
+
     def draw_status_info(self):
         """Draw detailed status information."""
         self.draw_header("Status & Info")
-        
         status = self.wifi_manager.get_connection_status()
-        
-        y_pos = 18
-        
-        # WiFi Status
         if status["status"] == "connected":
-            self.draw.text((4, y_pos), f"WiFi: {status['ssid']}", fill="green", font=self.font)
-            y_pos += 12
-            self.draw.text((4, y_pos), f"IP: {status['ip']}", fill="green", font=self.font)
-            y_pos += 12
-            self.draw.text((4, y_pos), f"IF: {status['interface']}", fill="green", font=self.font)
+            lines = [(f"WiFi: {status['ssid']}", "green"), (f"IP: {status['ip']}", "green"),
+                     (f"Interface: {status['interface']}", "green")]
         else:
-            self.draw.text((4, y_pos), "WiFi: Disconnected", fill="red", font=self.font)
-            y_pos += 12
-        
-        y_pos += 5
-        
-        # Interface info
-        self.draw.text((4, y_pos), f"WiFi dongles: {len(self.wifi_manager.wifi_interfaces)}", fill="white", font=self.font)
-        y_pos += 12
-        
-        if self.wifi_manager.wifi_interfaces:
-            for iface in self.wifi_manager.wifi_interfaces:
-                self.draw.text((4, y_pos), f"  {iface}", fill="cyan", font=self.font)
-                y_pos += 10
-        
-        self.draw.text((2, 115), "KEY3: Back", fill="cyan", font=self.font)
+            lines = [("WiFi: Disconnected", "red")]
+        adapters = self.wifi_manager.wifi_interfaces
+        lines += [(f"WiFi adapters: {len(adapters)}", "white"),
+                  ("  ".join(adapters), "cyan")]
+        for number, (text, color) in enumerate(lines):
+            self.draw.text((8, TOP + number * ROW), text[:44], fill=color, font=self.font)
+        self.draw_hint("K3: Back")
 
     def draw_keyboard(self):
         """Draw the on-screen keyboard for password entry."""
-        self.draw_header(f"PW: {self.kb_target_ssid[:12]}")
-        
-        # Draw current text
-        display_text = self.kb_text
-        if len(display_text) > 18:
-            display_text = "..." + display_text[-15:]
-        self.draw.text((4, 16), f"> {display_text}_", fill="green", font=self.font)
-        
-        # Draw grid
-        start_y = 30
-        cell_w = 10
-        cell_h = 10
-        
+        self.draw_header(f"Password for {self.kb_target_ssid[:24]}")
+        text = self.kb_text if len(self.kb_text) <= 32 else "..." + self.kb_text[-29:]
+        self.draw.text((8, 30), f"> {text}_", fill="green", font=self.font)
         for r, row in enumerate(self.kb_layout):
             for c, char in enumerate(row):
-                x = 4 + c * cell_w
-                y = start_y + r * cell_h
-                
-                if r == self.kb_cursor_y and c == self.kb_cursor_x:
-                    self.draw.rectangle([(x-1, y-1), (x+8, y+9)], fill="blue")
-                    txt_color = "white"
-                else:
-                    txt_color = "white"
-                    
-                display_char = char
-                if char == ' ':
-                    display_char = '_'
-                self.draw.text((x, y), display_char, fill=txt_color, font=self.font)
-        
-        self.draw.text((2, 115), "K1:Del K2:OK K3:Back", fill="cyan", font=self.font)
-    
+                x, y = 12 + c * KEY_W, 58 + r * KEY_H
+                if (r, c) == (self.kb_cursor_y, self.kb_cursor_x):
+                    self.draw.rectangle([(x, y), (x + KEY_W - 4, y + KEY_H - 1)], fill="blue")
+                self.draw.text((x + 11, y), "SP" if char == " " else char,
+                               fill="white", font=self.font)
+        self.draw.text((4, STATUS_Y), "OK: Type   K1: Delete   K2: Connect   K3: Back",
+                       fill="cyan", font=self.font)
+
     def handle_main_menu(self, button):
         """Handle main menu button presses."""
         if button == "UP":
@@ -471,12 +390,16 @@ class WiFiLCDInterface:
     def show_message(self, message, duration=2):
         """Show a temporary message."""
         self.canvas.paste(Image.new("RGB", (480, 320), "black"))
-        self.draw.text((4, 130), message[:30], fill="yellow", font=self.font)
+        self.draw.text((4, 130), message[:44], fill="yellow", font=self.font)
         self.LCD.LCD_ShowImage(self.canvas, 0, 0)
         time.sleep(duration)
     
     def check_buttons(self):
-        """Check for button presses with non-blocking debouncing."""
+        """Check touch and WebUI first, then physical buttons."""
+        touched = TOUCH_BUTTONS.get(rj_input.get_virtual_button())
+        if touched:
+            return touched
+
         if not hasattr(self, '_last_pressed'):
             self._last_pressed = {}
             self._button_states = {name: 1 for name in self.buttons.keys()}

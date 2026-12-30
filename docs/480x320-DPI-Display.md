@@ -92,6 +92,10 @@ sudo python3 /root/Raspyjack/display_setup.py --reset
 sudo systemctl restart raspyjack
 ```
 
+**Tap feel:** the timing and button edges are constants near the top of
+`rj_input.py` (`SETTLE_TIME`, `BOUNCE_TIME`, `REPEAT_DELAY`, `BAR_REACH`,
+`BUTTON_GAP`).
+
 **Green or tinted background:** something has taken over the panel's GPIO pins.
 RaspyJack used to do this itself, because the original HAT had buttons on GPIO 5,
 6, 13, 16, 20 and 21. `RPi/GPIO.py` now prevents it. If you updated from an older

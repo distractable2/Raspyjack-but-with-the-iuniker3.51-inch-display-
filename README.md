@@ -202,7 +202,7 @@ To set it up by hand or tune touch, see [docs/480x320-DPI-Display.md](docs/480x3
 |---|---|
 | **Display driver** | `LCD_480x320.py` writes PIL images as RGB565 to the Linux framebuffer (`/dev/fb0`). `LCD_1in44.py` is a shim over it, so existing payloads keep working. |
 | **Touch input** | `rj_input.py` reads the touch controller through the kernel `ads7846` overlay using `python3-evdev`. |
-| **Virtual buttons** | An 8-button bar is drawn along the bottom of the screen. Touch zones map to UP/DOWN/LEFT/RIGHT/OK/KEY1/KEY2/KEY3. |
+| **Virtual buttons** | An 8-button bar is drawn along the bottom of the screen. Each touch presses one button, chosen once the reading settles. Holding an arrow repeats it. Taps just above the bar count too. |
 | **Framebuffer claiming** | `_claim_framebuffer()` stops anything else drawing to the screen (getty, display manager, text console) to prevent flashing. |
 | **Rotation** | The panel is natively landscape, so no rotation is applied. The driver still rotates automatically if it finds a portrait framebuffer. |
 | **Payload compatibility** | `RPi/GPIO.py` keeps RaspyJack and payloads from reusing the panel's pins as buttons, which would tint the screen green. GPIO 19, 25 and 26 still work normally. Touch is released before a payload launches and re-grabbed afterwards. |
@@ -219,6 +219,7 @@ To set it up by hand or tune touch, see [docs/480x320-DPI-Display.md](docs/480x3
 | `RJ_PANEL_GUARD` | `1` | `0` lets payloads use the panel's GPIO pins (the display will glitch) |
 | `RJ_TOUCH_DEBUG` | `0` | `1` to log raw → calibrated touch coordinates for the first 20 touches |
 | `RJ_TOUCH_BUTTONS` | `1` | `0` to hide the on-screen button bar |
+| `RJ_TOUCH_ZONES` | `0` | `1` to turn on the invisible buttons above the bar |
 
 ### Files added / modified
 

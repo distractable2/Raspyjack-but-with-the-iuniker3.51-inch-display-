@@ -1091,6 +1091,15 @@ def OpenLockMenu() -> None:
         elif idx == 4:
             select_lock_screensaver_gif()
 
+def _wait_for_dismiss():
+    """Wait for any button, or a tap anywhere on the message."""
+    time.sleep(0.25)
+    rj_input.tap_anywhere = True
+    try:
+        getButton()
+    finally:
+        rj_input.tap_anywhere = False
+
 ### Simple message box ###
 # (Text, Wait for confirmation)  #
 def Dialog(a, wait=True):
@@ -1105,8 +1114,7 @@ def Dialog(a, wait=True):
     finally:
         draw_lock.release()
     if wait:
-        time.sleep(0.25)
-        getButton()
+        _wait_for_dismiss()
 
 def Dialog_result(title, detail="", wait=True):
     try:
@@ -1121,8 +1129,7 @@ def Dialog_result(title, detail="", wait=True):
     finally:
         draw_lock.release()
     if wait:
-        time.sleep(0.25)
-        getButton()
+        _wait_for_dismiss()
 
 def Dialog_info(a, wait=True, timeout=None):
     try:
@@ -2827,7 +2834,7 @@ def launch_wifi_manager():
         return
 
     Dialog_info("Loading FAST WiFi\nSwitcher...", wait=True)
-    exec_payload("general/fast_wifi_switcher.py")
+    exec_payload("utilities/fast_wifi_switcher.py")
 
 def show_interface_info():
     """Show detailed interface information."""
@@ -2900,11 +2907,11 @@ def switch_interface_menu():
 
         selection = GetMenuString(interface_list)
 
-        if selection and not selection.startswith("Select") and selection.strip() and not selection.startswith(" "):
-            # Extract interface name from selection
-            parts = selection.split()
-            if len(parts) >= 2:
-                selected_iface = parts[1]  # Get the wlan0/wlan1 part
+        if selection:
+            # Only the current interface has a ">" in front of its name
+            names = [info['name'] for info in wifi_interfaces]
+            selected_iface = next((word for word in selection.split() if word in names), None)
+            if selected_iface:
 
                 if selected_iface.startswith('wlan'):
                     Dialog_info(f"Switching to\n{selected_iface}\nConfiguring routes...", wait=True)
@@ -3008,18 +3015,13 @@ def switch_to_ethernet():
         Dialog_info(f"Ethernet Switch Error\n{str(e)[:20]}", wait=True)
 
 def launch_interface_switcher():
-    """Launch the interface switcher payload."""
-    if not WIFI_AVAILABLE:
-        Dialog_info("WiFi system not found", wait=True)
-        return
-
-    Dialog_info("Loading Interface\nSwitcher...", wait=True)
-    exec_payload("interface_switcher_payload.py")
+    """Open the interface list (the old switcher payload no longer exists)."""
+    switch_interface_menu()
 
 def launch_webui():
     """Launch the WebUI controller payload (start/stop Web UI)."""
     Dialog_info("Loading WebUI...", wait=True)
-    exec_payload("general/webui.py")
+    exec_payload("utilities/webui.py")
 
 def quick_wifi_toggle():
     """FAST toggle between wlan0 and wlan1 - immediate switching."""
@@ -3172,6 +3174,8 @@ def exec_payload(filename: str, *args) -> None:
         full += ".py"
     if not os.path.isfile(full):
         print(f"[PAYLOAD] ✗ File not found: {full}")
+        Dialog_info(f"Not found:\n{os.path.basename(full)}", wait=True)
+        time.sleep(2)
         return                                       # nothing to launch
 
     print(f"[PAYLOAD] ► Starting: {filename}")
@@ -3334,7 +3338,7 @@ class DisposableMenu:
         ),
 
         "aw": (
-            [" Full WiFi Manager", partial(exec_payload, "general/wifi_manager_payload")],
+            [" Full WiFi Manager", partial(exec_payload, "utilities/wifi_manager_payload")],
             [" FAST WiFi Switcher", launch_wifi_manager],
             [" INSTANT Toggle 0↔1", quick_wifi_toggle],
             [" Switch Interface", switch_interface_menu],

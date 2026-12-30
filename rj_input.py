@@ -23,15 +23,15 @@ Two-tier touch zones:
    │ K1 │ ◀  │ ▲  │ OK │ ▼  │ ▶  │ K2 │ K3 │  (each 60 × 50 px)
    └────┴────┴────┴────┴────┴────┴────┴────┘
 
-2. **Content area** (upper 270 px) – invisible zones for quick-gesture
-   navigation (same as before, slightly adjusted to avoid overlap).
+2. **Content area** (above the bar) – optional invisible zones, off unless
+   RJ_TOUCH_ZONES=1 or the button bar is hidden.
 
 Public API (unchanged):
   get_virtual_button() -> str | None
   restart_listener()
 """
 
-import os, json, threading, socket, queue, atexit, time
+import os, json, threading, select, socket, queue, atexit, time
 from typing import Optional
 
 import panel_config
@@ -65,8 +65,83 @@ _CONTENT_ZONES = {
     "KEY3_PIN":      (  0, 200, 160, 270),   # bottom-left
 }
 
-# ── Debounce ─────────────────────────────────────────────────────────────
-_TOUCH_DEBOUNCE = 0.15   # seconds – ignore rapid re-touches
+# Off by default: they sit next to the visible buttons, so a tap that missed a
+# button by a few pixels triggered a different one.
+_HIDDEN_ZONES = (os.environ.get("RJ_TOUCH_ZONES", "0") == "1"
+                 or os.environ.get("RJ_TOUCH_BUTTONS", "1") == "0")
+
+# While True, a tap above the button bar counts as OK (used by message boxes).
+tap_anywhere = False
+
+# ── Turning a touch into a button ────────────────────────────────────────
+BAR_REACH = 30          # px above the bar that still count as the button below
+BUTTON_GAP = 3          # px ignored on each side of a line between buttons
+SETTLE_TIME = 0.04      # s  – readings to average before choosing a button
+SETTLE_SAMPLES = 3
+BOUNCE_TIME = 0.06      # s  – a gap this short is still the same touch
+REPEAT_DELAY = 0.5      # s  – holding an arrow this long starts repeating it
+REPEAT_INTERVAL = 0.15
+_REPEATING = {"KEY_UP_PIN", "KEY_DOWN_PIN", "KEY_LEFT_PIN", "KEY_RIGHT_PIN"}
+
+
+class _Tap:
+    """Makes each touch press one button, whatever the finger does afterwards."""
+
+    def __init__(self, zone_for_pixel):
+        self._zone = zone_for_pixel
+        self._down = self._decided = False
+        self._samples: list = []
+        self._started = self._repeat_at = 0.0
+        self._released = float("-inf")
+        self.repeating = False
+        self.button: Optional[str] = None
+        self.point = (0, 0)
+
+    def press(self, now):
+        if self._down:
+            return
+        self._down = True
+        if now - self._released < BOUNCE_TIME:
+            return                          # contact flickered; same touch
+        self._decided, self.button, self._samples = False, None, []
+        self._started = now
+
+    def move(self, px, py):
+        if self._down and not self._decided:
+            self._samples.append((px, py))
+
+    def _decide(self, now):
+        xs, ys = (sorted(axis) for axis in zip(*self._samples))
+        middle = len(self._samples) // 2
+        self.point = (xs[middle], ys[middle])
+        self.button = self._zone(*self.point)
+        self._decided, self.repeating = True, False
+        self._repeat_at = now + REPEAT_DELAY
+        return self.button
+
+    def tick(self, now):
+        """Return a button to press now, or None."""
+        if not self._down:
+            return None
+        if not self._decided:
+            if (len(self._samples) >= SETTLE_SAMPLES
+                    and now - self._started >= SETTLE_TIME):
+                return self._decide(now)
+        elif self.button in _REPEATING and now >= self._repeat_at:
+            self._repeat_at = now + REPEAT_INTERVAL
+            self.repeating = True
+            return self.button
+        return None
+
+    def release(self, now):
+        """Return the button for a touch too short to have been decided."""
+        if not self._down:
+            return None
+        self._down, self._released = False, now
+        if not self._decided and self._samples:
+            return self._decide(now)
+        return None
+
 
 # ── Touch calibration ─────────────────────────────────────────────────────
 # LCD35-show writes an X11 calibration file with SwapAxes and Calibration
@@ -266,15 +341,31 @@ def _find_touch_device():
 
 
 def _zone_for_pixel(px: int, py: int) -> Optional[str]:
-    """Return the logical button name for the zone at (px, py), or None.
-    Button-bar zones (visible) are checked first."""
-    for name, (x0, y0, x1, y1) in _BUTTON_BAR_ZONES.items():
-        if x0 <= px < x1 and y0 <= py < y1:
-            return name
-    for name, (x0, y0, x1, y1) in _CONTENT_ZONES.items():
-        if x0 <= px < x1 and y0 <= py < y1:
-            return name
+    """Return the logical button name for the zone at (px, py), or None."""
+    if py >= BUTTON_BAR_Y - BAR_REACH:
+        for name, (x0, _y0, x1, _y1) in _BUTTON_BAR_ZONES.items():
+            if x0 <= px < x1:
+                near_line = ((px < x0 + BUTTON_GAP and x0 > 0)
+                             or (px >= x1 - BUTTON_GAP and x1 < SCREEN_W))
+                return None if near_line else name
+    if tap_anywhere:
+        return "KEY_PRESS_PIN"
+    if _HIDDEN_ZONES:
+        for name, (x0, y0, x1, y1) in _CONTENT_ZONES.items():
+            if x0 <= px < x1 and y0 <= py < y1:
+                return name
     return None
+
+
+def _to_pixel(raw_x: int, raw_y: int) -> tuple:
+    """Apply the calibration: swap axes, then map raw readings to pixels."""
+    rx, ry = (raw_y, raw_x) if _touch_swap_xy else (raw_x, raw_y)
+    result = []
+    for value, (first, last), size in ((rx, _touch_cal_x, SCREEN_W),
+                                       (ry, _touch_cal_y, SCREEN_H)):
+        fraction = (value - first) / ((last - first) or 1)
+        result.append(int(max(0.0, min(1.0, fraction)) * (size - 1)))
+    return tuple(result)
 
 
 def _touch_listen():
@@ -303,65 +394,41 @@ def _touch_listen():
     # Load calibration (swap + axis range) from LCD35-show's X11 config
     _load_touch_calibration()
 
-    cur_x = 0
-    cur_y = 0
-    touching = False
-    last_btn  = None
-    last_time = 0.0
     global _touch_debug_count
+    tap = _Tap(_zone_for_pixel)
 
     try:
-        for event in dev.read_loop():
-            if event.type == ecodes.EV_ABS:
-                if event.code == ecodes.ABS_X:
-                    cur_x = event.value
-                elif event.code == ecodes.ABS_Y:
-                    cur_y = event.value
+        # The kernel only reports changes, so start from the current position.
+        cur_x = dev.absinfo(ecodes.ABS_X).value
+        cur_y = dev.absinfo(ecodes.ABS_Y).value
 
-            elif event.type == ecodes.EV_KEY:
-                if event.code == ecodes.BTN_TOUCH:
-                    touching = (event.value == 1)
-                    if not touching:
-                        last_btn = None
-
-            elif event.type == ecodes.EV_SYN and touching:
-                # Apply calibration: swap axes, then map raw → screen pixels
-                if _touch_swap_xy:
-                    rx, ry = cur_y, cur_x
-                else:
-                    rx, ry = cur_x, cur_y
-
-                # Map raw ADC range → 0.0 .. 1.0 (handles inverted ranges)
-                x_range = _touch_cal_x[1] - _touch_cal_x[0]
-                y_range = _touch_cal_y[1] - _touch_cal_y[0]
-                if x_range == 0:
-                    x_range = 1
-                if y_range == 0:
-                    y_range = 1
-                fx = (rx - _touch_cal_x[0]) / x_range
-                fy = (ry - _touch_cal_y[0]) / y_range
-                # Clamp to 0..1
-                fx = max(0.0, min(1.0, fx))
-                fy = max(0.0, min(1.0, fy))
-                px = int(fx * (SCREEN_W - 1))
-                py = int(fy * (SCREEN_H - 1))
-
-                # Debug: print first 20 touches so we can diagnose issues
-                if _touch_debug or _touch_debug_count < 20:
-                    btn_preview = _zone_for_pixel(px, py) or "???"
-                    print(f"[touch] raw=({cur_x},{cur_y}) → swap→({rx},{ry}) "
-                          f"→ px=({px},{py}) → {btn_preview}")
-
-                btn = _zone_for_pixel(px, py)
+        while _touch_dev is dev:
+            events = dev.read() if select.select([dev.fd], [], [], 0.02)[0] else ()
+            pressed = []
+            for event in events:
                 now = time.monotonic()
-                if btn and (btn != last_btn or (now - last_time) >= _TOUCH_DEBOUNCE):
-                    try:
-                        _q.put_nowait(btn)
-                        _touch_debug_count += 1
-                    except Exception:
-                        pass
-                    last_btn  = btn
-                    last_time = now
+                if event.type == ecodes.EV_ABS:
+                    if event.code == ecodes.ABS_X:
+                        cur_x = event.value
+                    elif event.code == ecodes.ABS_Y:
+                        cur_y = event.value
+                elif event.type == ecodes.EV_KEY and event.code == ecodes.BTN_TOUCH:
+                    if event.value:
+                        tap.press(now)
+                    else:
+                        pressed.append(tap.release(now))
+                elif event.type == ecodes.EV_SYN:
+                    tap.move(*_to_pixel(cur_x, cur_y))
+            held = tap.tick(time.monotonic())
+            # Don't let repeats pile up while the menu is busy drawing.
+            if held and (not tap.repeating or _q.empty()):
+                pressed.append(held)
+
+            for btn in filter(None, pressed):
+                if _touch_debug or _touch_debug_count < 20:
+                    print(f"[touch] raw=({cur_x},{cur_y}) → px={tap.point} → {btn}")
+                    _touch_debug_count += 1
+                _q.put_nowait(btn)
 
     except Exception as exc:
         print(f"[rj_input] Touch read loop ended: {exc}")
